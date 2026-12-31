@@ -86,6 +86,7 @@ func main() {
 		background = false
 	}
 	go watchUpdates()
+	go watchLock()
 	app.start()
 	logf("Ponte %s avviato (%s/%s)", version, runtime.GOOS, runtime.GOARCH)
 	runShell(app, url, !background, func() { serveUI(ln, app) })

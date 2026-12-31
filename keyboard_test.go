@@ -35,7 +35,6 @@ func (p *testPC) toRightEdge() {
 
 func TestKeyboardFollowsMouse(t *testing.T) {
 	a, b := mousePair(t)
-	b.app.setKeysFollow(true)
 
 	// a's mouse is used on a: b's keyboard types there, a stays in charge.
 	a.moveMouse()
@@ -106,6 +105,7 @@ func TestKeyboardFollowsMouse(t *testing.T) {
 
 func TestKeyboardStaysWithoutSetting(t *testing.T) {
 	a, b := mousePair(t)
+	b.app.setKeysFollow(false)
 	a.moveMouse()
 	time.Sleep(100 * time.Millisecond)
 	if b.cap.keyGrabbed() {
@@ -119,7 +119,6 @@ func TestKeyboardStaysWithoutSetting(t *testing.T) {
 
 func TestPasteFromFollowingKeyboard(t *testing.T) {
 	a, b := mousePair(t)
-	b.app.setKeysFollow(true)
 	b.clip.Set("copiato sul portatile")
 	waitFor(t, "offer on a", func() bool { return a.app.node.cs.armed.Load() })
 	a.moveMouse()
@@ -133,4 +132,40 @@ func TestPasteFromFollowingKeyboard(t *testing.T) {
 	b.key(keyV, 0)
 	b.key(keyLeftCtrl, 0)
 	waitFor(t, "Ctrl released", func() bool { return a.inj.last() == "key 29 0" })
+}
+
+// With the screen locked the keyboard types here, wherever the mouse is: a
+// password must not end up on another computer.
+func TestKeyboardStaysOnLockedScreen(t *testing.T) {
+	a, b := mousePair(t)
+	t.Cleanup(func() { screenLocked.Store(false) })
+	a.moveMouse()
+	waitFor(t, "keyboard on a", b.cap.keyGrabbed)
+	screenLocked.Store(true)
+	waitFor(t, "keyboard back on the locked screen", func() bool { return !b.cap.keyGrabbed() })
+	b.key(30, 1)
+	b.key(30, 0)
+	time.Sleep(50 * time.Millisecond)
+	if a.inj.has("key 30 1") {
+		t.Fatal("typed on a from a locked screen")
+	}
+	screenLocked.Store(false)
+	waitFor(t, "keyboard on a once unlocked", b.cap.keyGrabbed)
+}
+
+// Both keyboards type where the mouse is, after a click there.
+func TestBothKeyboardsTypeWhereClicked(t *testing.T) {
+	a, b := mousePair(t)
+	b.cap.ch <- inputEvent{kind: evButton, code: btnLeft, val: 1}
+	b.cap.ch <- inputEvent{kind: evButton, code: btnLeft, val: 0}
+	waitFor(t, "a's keyboard goes to b", a.cap.keyGrabbed)
+	a.key(30, 1)
+	a.key(30, 0)
+	waitFor(t, "a's key on b", func() bool { return b.inj.last() == "key 30 0" })
+	a.cap.ch <- inputEvent{kind: evButton, code: btnLeft, val: 1}
+	a.cap.ch <- inputEvent{kind: evButton, code: btnLeft, val: 0}
+	waitFor(t, "b's keyboard goes to a, a's comes home", func() bool { return b.cap.keyGrabbed() && !a.cap.keyGrabbed() })
+	b.key(31, 1)
+	b.key(31, 0)
+	waitFor(t, "b's key on a", func() bool { return a.inj.last() == "key 31 0" })
 }

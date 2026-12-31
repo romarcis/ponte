@@ -25,6 +25,7 @@ func (unsupportedCapture) Stop()                         {}
 func (unsupportedCapture) Bounds() (int, int, int, int)  { return 0, 0, 1, 1 }
 func (unsupportedCapture) EdgeSwitch() bool              { return false }
 func (unsupportedCapture) SetGrab(bool)                  {}
+func (unsupportedCapture) SetKeyGrab(bool)               {}
 func (unsupportedCapture) Warp(int, int)                 {}
 
 type unsupportedInjector struct{}

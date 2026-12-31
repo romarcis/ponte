@@ -40,10 +40,10 @@ type config struct {
 	UIToken       string                 `json:"ui_token"`
 	NoClipboard   bool                   `json:"no_clipboard"`
 	NoRipple      bool                   `json:"no_ripple"`
-	KeysFollow    bool                   `json:"keys_follow,omitempty"` // the keyboard types where the mouse is, whichever computer it belongs to
-	NoNotify      bool                   `json:"no_notify,omitempty"`   // no popup when a computer connects
-	Theme         string                 `json:"theme,omitempty"`       // "", "light" or "dark"
-	Color         string                 `json:"color"`                 // accent color "#rrggbb", "" = default
+	NoKeysFollow  bool                   `json:"no_keys_follow,omitempty"` // the keyboard types only here, not where another computer's mouse is
+	NoNotify      bool                   `json:"no_notify,omitempty"`      // no popup when a computer connects
+	Theme         string                 `json:"theme,omitempty"`          // "", "light" or "dark"
+	Color         string                 `json:"color"`                    // accent color "#rrggbb", "" = default
 	TrayHintShown bool                   `json:"tray_hint_shown"`
 	AdminDeclined bool                   `json:"admin_declined"` // said no to administrator rights
 	Peers         map[string]*pairedPeer `json:"peers"`

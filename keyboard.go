@@ -1,16 +1,23 @@
 package main
 
-import "time"
+import (
+	"sync/atomic"
+	"time"
+)
 
 // One computer's mouse with another's keyboard. Every Ponte tells the others
-// on which computer the mouse is being used (msgPointer). Where the setting
-// "La tastiera segue il mouse" is on, the keyboard types there (msgType),
-// without taking control: the mouse stays with whoever is moving it.
+// on which computer the mouse is being used (msgPointer), and the keyboards
+// type there (msgType) without taking control: the mouse stays with whoever
+// is moving it. The setting "La tastiera segue il mouse" turns it off.
 
 // typingPause is how long after a key this computer's own mouse is ignored,
 // when its keyboard follows the pointer: a palm brushing the touchpad while
 // typing must not call the keyboard back.
 const typingPause = 500 * time.Millisecond
+
+// screenLocked is whether this computer's screen is locked: its keyboard then
+// stays here, or the password would be typed into another computer.
+var screenLocked atomic.Bool
 
 // tellPointer tells the group that the mouse is being used on computer id.
 func (n *node) tellPointer(id string) {
@@ -79,7 +86,7 @@ func (n *node) typesAlong(ev inputEvent) bool {
 // loop calls it after everything that happens.
 func (n *node) updateTyping() {
 	var to *link
-	if n.cap != nil && n.by == nil && n.target == nil && n.told != n.id && n.app.keysFollow() {
+	if n.cap != nil && n.by == nil && n.target == nil && n.told != n.id && n.app.keysFollow() && !screenLocked.Load() {
 		to = n.links[n.told]
 	}
 	if to == n.typing {

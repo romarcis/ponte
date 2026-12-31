@@ -1,13 +1,11 @@
 package main
 
 import (
-	"embed"
 	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
-	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -19,9 +17,6 @@ import (
 // On Windows Ponte has its own window (the page is shown through the
 // WebView2 component built into Windows, not in a browser) and an icon in
 // the notification area. Closing the window keeps Ponte running there.
-
-//go:embed assets/icon-16.png assets/icon-20.png assets/icon-24.png assets/icon-32.png assets/icon-40.png assets/icon-48.png assets/icon-64.png
-var iconFS embed.FS
 
 var (
 	pRegisterClassEx    = user32.NewProc("RegisterClassExW")
@@ -168,25 +163,9 @@ func copyUTF16(dst []uint16, s string) {
 	copy(dst, u)
 }
 
-// loadIcon builds an icon from the embedded PNG closest to size pixels.
+// loadIcon builds the icon from the embedded PNG closest to size pixels.
 func loadIcon(size int) uintptr {
-	best := 64
-	for _, s := range []int{16, 20, 24, 32, 40, 48, 64} {
-		if s >= size {
-			best = s
-			break
-		}
-	}
-	b, _ := iconFS.ReadFile(fmt.Sprintf("assets/icon-%d.png", best))
-	gui.app.mu.Lock()
-	custom := gui.app.cfg.Color != ""
-	paused := gui.app.paused
-	gui.app.mu.Unlock()
-	if paused {
-		b = tintPNG(b, 0x9a9a9a) // grey while paused
-	} else if custom {
-		b = tintPNG(b, gui.app.rippleRGB())
-	}
+	b := iconPNG(gui.app, size)
 	h, _, _ := pCreateIconFromRes.Call(uintptr(unsafe.Pointer(&b[0])), uintptr(len(b)), 1, 0x00030000, uintptr(size), uintptr(size), 0)
 	return h
 }
@@ -272,38 +251,7 @@ func removeTrayIcon() {
 }
 
 func updateTrayTip() {
-	s := gui.app.status()
-	tip := "Ponte"
-	name := func(id string) string {
-		for _, p := range s.Peers {
-			if p.ID == id {
-				return p.Name
-			}
-		}
-		return "un altro computer"
-	}
-	online := 0
-	for _, p := range s.Peers {
-		if p.Online {
-			online++
-		}
-	}
-	switch {
-	case s.State == "controlling":
-		tip = "Ponte · Stai usando " + name(s.Target)
-	case s.State == "controlled":
-		tip = "Ponte · " + name(s.By) + " sta usando questo computer"
-	case s.State == "paused":
-		tip = "Ponte · In pausa"
-	case s.State == "error":
-		tip = "Ponte · " + s.Error
-	case online == 1:
-		tip = "Ponte · Collegato a 1 computer"
-	case online > 1:
-		tip = "Ponte · Collegato a " + strconv.Itoa(online) + " computer"
-	case len(s.Peers) > 0:
-		tip = "Ponte · Cerco gli altri computer"
-	}
+	tip := trayTip(gui.app.status())
 	if tip == gui.tip || gui.nid.hwnd == 0 {
 		return
 	}

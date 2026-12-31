@@ -15,6 +15,7 @@ var shellURL string
 
 func runShell(app *App, url string, show bool, serve func()) {
 	shellURL = url
+	startTray(app)
 	if show {
 		go openWindow(url)
 	}
@@ -25,7 +26,7 @@ func showExisting(url, token string) { openWindow(url) }
 
 func showWindow() { openWindow(shellURL) }
 
-func colorChanged() {}
+func colorChanged() { trayChanged() }
 
 func notify(title, text string) { logf("%s: %s", title, text) }
 

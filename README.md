@@ -36,11 +36,12 @@ Whoever touches a computer's mouse or keyboard controls from there: if
 someone uses the mouse of a computer being controlled, that computer takes it
 back at once, and from there it can control the others.
 
-To use the mouse of one computer with the keyboard of another, turn on **La
-tastiera segue il mouse** (the keyboard follows the mouse) in the Settings of
-the computer with the keyboard. It then types wherever the pointer is, on any
-computer of the group; using that computer's own mouse, or **Ctrl + Alt +
-Esc**, brings it back. The other computers need Ponte 1.6 or later.
+The mouse of one computer works with the keyboard of another: every keyboard
+types where the mouse was last used, on any computer of the group. Clicking or
+moving a computer's own mouse, or **Ctrl + Alt + Esc**, brings its keyboard
+back; with the screen locked it always types there. To keep a keyboard on its
+own computer, turn off **La tastiera segue il mouse** (the keyboard follows the
+mouse) in its Settings. The other computers need Ponte 1.6 or later.
 
 Copying text leaves the other computers' clipboards unchanged. When you
 move the pointer to another computer, Ponte retrieves the available text
@@ -66,6 +67,10 @@ icon next to the clock): a click opens it again, a right-click offers
 **Esci da Ponte** (quit). If you quit Ponte on a computer while it is being
 controlled, the mouse and keyboard go straight back; if a computer stops
 answering, they come back on their own within 3 seconds.
+
+On Linux the icon shows on desktops with a place for it (Zorin OS, Ubuntu,
+KDE; plain GNOME needs the AppIndicator extension) and offers the same menu:
+open, pause, quit.
 
 This version uses protocol PONTE/4 for text transferred on demand. Update
 every computer of the group: earlier releases cannot connect to it.
@@ -144,6 +149,7 @@ the executables are among the run's artifacts.
 | `update.go` | self-update from GitHub Releases |
 | `ui.go`, `web/index.html` | interface (local page on 127.0.0.1:24801) |
 | `gui_windows.go` | Ponte's window (Windows WebView2 component, no browser) and notification area icon |
+| `tray_linux.go`, `icons.go` | the same icon on Linux (StatusNotifierItem over D-Bus) |
 | `assets/`, `rsrc_windows_*.syso` | mouse icon, embedded in the executable |
 
 Ports: TCP 24800 (connection), UDP 24802 (discovery), TCP 24801 local only
