@@ -100,6 +100,7 @@ func serveUI(ln net.Listener, app *App) {
 	api("POST /api/color", func(b map[string]string) any { app.setColor(b["color"]); return state() })
 	api("POST /api/notify", func(b map[string]string) any { app.setNotify(b["on"] == "1"); return state() })
 	api("POST /api/ripple", func(b map[string]string) any { app.setRipple(b["on"] == "1"); return state() })
+	api("POST /api/keysfollow", func(b map[string]string) any { app.setKeysFollow(b["on"] == "1"); return state() })
 	api("POST /api/forget", func(b map[string]string) any { app.forget(b["id"]); return state() })
 	api("POST /api/autostart", func(b map[string]string) any {
 		if err := setAutostart(b["on"] == "1"); err != nil {

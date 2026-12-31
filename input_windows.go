@@ -164,6 +164,7 @@ func winKeyToEvdev(k *kbdllhook) uint16 {
 type winCapture struct {
 	ch         chan<- inputEvent
 	grab       atomic.Bool
+	keyGrab    atomic.Bool // only the keyboard is held (SetKeyGrab)
 	cx, cy     atomic.Int32
 	moved      atomic.Uint32 // GetTickCount when Ponte last moved the pointer
 	jumpLogged atomic.Bool   // a dropped jump was logged since the last switch
@@ -221,6 +222,7 @@ func (c *winCapture) run(started chan<- error) {
 
 func (c *winCapture) Stop() {
 	c.SetGrab(false)
+	c.SetKeyGrab(false)
 	pPostThreadMessage.Call(c.threadID, wmQuit, 0, 0)
 	<-c.done
 	activeCapture.CompareAndSwap(c, nil)
@@ -247,13 +249,15 @@ func (c *winCapture) SetGrab(on bool) {
 	c.markMoved()
 }
 
+func (c *winCapture) SetKeyGrab(on bool) { c.keyGrab.Store(on) }
+
 func (c *winCapture) HoldPaste(armed func() bool) { c.paste.Store(&armed) }
 
 // holdPaste tells whether to hold back this V: Ctrl+V while content copied on
 // another computer are on offer. Hook thread only.
 func (c *winCapture) holdPaste(vk uint32) bool {
 	f := c.paste.Load()
-	return vk == 'V' && f != nil && !c.grab.Load() &&
+	return vk == 'V' && f != nil && !c.grab.Load() && !c.keyGrab.Load() &&
 		(c.down[vkLControl] || c.down[vkRControl]) && !c.down[vkLMenu] && !c.down[vkRMenu] && (*f)()
 }
 
@@ -401,7 +405,7 @@ var keyHookCB = syscall.NewCallback(func(nCode, wParam, lParam uintptr) uintptr 
 				}
 				return 1
 			}
-			if state == 1 && k.vk == 'V' && (c.down[vkLControl] || c.down[vkRControl]) && !c.grab.Load() {
+			if state == 1 && k.vk == 'V' && (c.down[vkLControl] || c.down[vkRControl]) && !c.grab.Load() && !c.keyGrab.Load() {
 				logf("   Ctrl+V lasciato a Windows")
 			}
 		} else if (wParam == wmKeyDown || wParam == wmSysKeyDown) && !c.unknown[k.vk] {
@@ -409,7 +413,11 @@ var keyHookCB = syscall.NewCallback(func(nCode, wParam, lParam uintptr) uintptr 
 			logf("tasto non riconosciuto, non inviato: vk %#x scan %#x flag %#x", k.vk, k.scan, k.flags)
 		}
 	}
-	if c.grab.Load() {
+	// A replayed key going up always gets through, or a key another
+	// computer's keyboard held here would stay down.
+	injected := k.flags&llkhfInjected != 0
+	up := wParam == wmKeyUp || wParam == wmSysKeyUp
+	if c.grab.Load() && !(injected && up) || c.keyGrab.Load() && !injected {
 		return 1
 	}
 	r, _, _ := pCallNextHookEx.Call(0, nCode, wParam, lParam)

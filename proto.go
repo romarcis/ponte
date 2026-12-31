@@ -44,6 +44,11 @@ const (
 	msgFileWant  = 23 // id u32: send the files of this offer
 	msgTextOffer = 24 // id u32 (0: withdraw); no text is sent yet
 	msgTextWant  = 25 // id u32: send the text of this offer
+
+	// For the computers whose keyboard follows the mouse (keyboard.go).
+	// Ponte 1.5 ignores both, and never sends msgPointer: nobody types on it.
+	msgPointer = 26 // the computer where the mouse is being used: id string
+	msgType    = 27 // like msgKey, from a computer that does not control this one
 )
 
 // Mouse buttons.

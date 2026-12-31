@@ -118,6 +118,12 @@ type node struct {
 	moved     time.Time // last motion of this computer's own mouse
 	offEdge   bool      // the pointer left the screen edges since another computer let go
 
+	// Where the mouse is being used, for the keyboards that follow it.
+	told    string                    // the computer everybody was last told
+	typing  *link                     // this computer's keyboard types there
+	typed   map[*link]map[uint16]bool // keys other keyboards hold here
+	lastKey time.Time                 // last key pressed on this computer's own keyboard
+
 	// Ctrl+V held back until the requested clipboard content arrives.
 	paste   *pasteWait
 	pasting atomic.Bool // for the keyboard hook
@@ -129,7 +135,7 @@ type pasteWait struct {
 	text     bool
 	revision uint64
 	paste    bool  // false: prepare the text for any paste command, including menus
-	by       *link // who pressed Ctrl+V: the controlling computer, nil here
+	by       *link // the computer controlling this one when Ctrl+V was pressed, or nil
 	at       time.Time
 }
 
@@ -160,6 +166,7 @@ func startNode(a *App) (*node, error) {
 		heldBtn:    map[uint8]bool{},
 		injKeys:    map[uint16]bool{},
 		injBtns:    map[uint8]bool{},
+		typed:      map[*link]map[uint16]bool{},
 		offEdge:    true,
 	}
 	n.all.Store(&[]*link{})
@@ -517,6 +524,7 @@ func (n *node) added(l *link) {
 	}
 	replaced := n.links[l.id] != nil
 	n.links[l.id] = l
+	n.told = "" // it does not know where the mouse is: say it again at the next motion
 	delete(n.errs, l.id)
 	delete(n.warned, l.id) // warn again if it ever turns incompatible
 	logf("collegato %s (%s, %dx%d, Ponte %s)", l.name, l.addr, l.w, l.h, l.version)
@@ -601,6 +609,7 @@ func (n *node) dropLink(l *link, why string) {
 	if n.links[l.id] != l {
 		return
 	}
+	n.releaseTyped(l)
 	delete(n.links, l.id)
 	n.since[l.id] = time.Now()
 	if n.target == l {
@@ -699,7 +708,9 @@ func (n *node) loop() {
 				n.leave("", 0, "Ponte chiuso")
 			}
 			n.release()
+			n.stopTyping()
 			for _, l := range n.links {
+				n.releaseTyped(l)
 				l.send([]byte{msgBye})
 				l.close()
 			}
@@ -733,6 +744,7 @@ func (n *node) loop() {
 				n.endPaste()
 			}
 		}
+		n.updateTyping()
 	}
 }
 
@@ -782,6 +794,7 @@ func (n *node) handleMsg(l *link, msg []byte) {
 			f := n.frac(dir, l)
 			n.target = n.leaveTarget()
 			n.leave(dir, f, l.name+" non accetta input: "+why)
+			n.tellPointer(n.id)
 			notify(l.name+" non accetta il mouse", "Su "+l.name+" "+why+": Ponte non può comandarlo. Il mouse è tornato qui.")
 		}
 	case msgFileWant:
@@ -812,6 +825,14 @@ func (n *node) handleMsg(l *link, msg []byte) {
 		text := string(r.take(int(size)))
 		if r.err == nil {
 			n.textArrived(l, id, text)
+		}
+	case msgPointer:
+		if id := r.str(); r.err == nil {
+			n.told = id
+		}
+	case msgType:
+		if code, state := r.u16(), r.u8(); r.err == nil {
+			n.typeHere(l, code, state)
 		}
 	case msgTakeover:
 		if n.target == l {
@@ -860,6 +881,8 @@ func (n *node) replay(l *link, kind byte, r *rbuf) {
 	if kind == msgEnter && n.target != nil {
 		// Its own mouse is in use here, controlling another computer.
 		l.send([]byte{msgTakeover})
+		n.told = ""
+		n.tellPointer(n.target.id)
 		return
 	}
 	if n.inj == nil {
@@ -883,7 +906,7 @@ func (n *node) replay(l *link, kind byte, r *rbuf) {
 			showRipple(n.app.rippleRGB())
 		}
 		n.publish()
-		n.prepareText(l)
+		n.prepareText()
 		return
 	}
 	if n.by != l {
@@ -919,7 +942,7 @@ func (n *node) replay(l *link, kind byte, r *rbuf) {
 		code, state := r.u16(), r.u8()
 		if code == keyV && state != 0 && n.holdPaste(n.injKeys) {
 			if state == 1 {
-				n.requestPaste(l)
+				n.requestPaste()
 			}
 			return
 		}
@@ -979,30 +1002,24 @@ func (n *node) takeBack() {
 	l := n.by
 	l.send([]byte{msgTakeover})
 	n.release()
+	n.tellPointer(n.id)
 	logf("<- si usa il mouse di questo computer: %s lo lascia", l.name)
 	n.publish()
-	n.prepareText(nil)
+	n.prepareText()
 }
 
 // ---------- this computer's mouse and keyboard ----------
 
 func (n *node) handle(ev inputEvent) {
-	if n.by != nil {
+	n.noticeMouse(ev)
+	if n.by != nil && !n.typesAlong(ev) {
 		// Someone is using this computer's own mouse or keyboard while
 		// another computer controls it: one motion may be the desk
 		// shaking, a few in a row are a hand.
 		own := false
 		switch ev.kind {
 		case evMotion:
-			now := time.Now()
-			keep := n.moves[:0]
-			for _, t := range n.moves {
-				if now.Sub(t) < 300*time.Millisecond {
-					keep = append(keep, t)
-				}
-			}
-			n.moves = append(keep, now)
-			own = len(n.moves) >= 4
+			own = len(n.moves) >= 4 // counted by noticeMouse
 		case evButton, evKey:
 			own = ev.val == 1
 		case evWheel:
@@ -1016,7 +1033,7 @@ func (n *node) handle(ev inputEvent) {
 	switch ev.kind {
 	case evPaste:
 		if n.target == nil {
-			n.requestPaste(nil)
+			n.requestPaste()
 		}
 	case evMotion:
 		n.moved = time.Now()
@@ -1060,6 +1077,16 @@ func (n *node) handle(ev inputEvent) {
 		if ev.code == keyEsc && ev.val == 1 && n.target != nil && modsHeld(n.held) {
 			n.target = n.leaveTarget()
 			n.leave("", 0, "Ctrl+Alt+Esc") // the emergency way back
+			n.tellPointer(n.id)
+			return
+		}
+		if n.typing != nil {
+			if ev.code == keyEsc && ev.val == 1 && modsHeld(n.held) {
+				n.tellPointer(n.id) // the keyboard comes back too
+				n.stopTyping()
+				return
+			}
+			n.typeAway(ev)
 			return
 		}
 		if n.target != nil {
@@ -1145,6 +1172,10 @@ const cursorRoom = 40
 // enter moves the pointer onto l's screen, arriving from its side opposite
 // to dir at fraction f along that edge; center puts it in the middle.
 func (n *node) enter(l *link, dir string, f float64, center bool, why string) {
+	n.stopTyping()
+	for t := range n.typed {
+		n.releaseTyped(t)
+	}
 	// Advertise a just-made local copy before the destination sees Enter.
 	n.cs.poll()
 	w, h := float64(l.w), float64(l.h)
@@ -1168,6 +1199,7 @@ func (n *node) enter(l *link, dir string, f float64, center bool, why string) {
 	n.target = l
 	n.switched = time.Now()
 	l.send(encEnter(int(n.rx), int(n.ry)))
+	n.tellPointer(l.id)
 	logf("-> passo a %s (%s): là %d,%d", l.name, why, int(n.rx), int(n.ry))
 	n.publish()
 }
@@ -1220,6 +1252,7 @@ func (n *node) move(dx, dy float64) {
 			if id == n.id && n.edgeOK {
 				n.target = n.leaveTarget()
 				n.leave(dir, f, "bordo dello schermo")
+				n.tellPointer(n.id)
 				return
 			}
 			if l := n.links[id]; l != nil {
@@ -1276,7 +1309,7 @@ func (n *node) leave(dir string, f float64, why string) {
 		showRipple(n.app.rippleRGB())
 	}
 	n.publish()
-	n.prepareText(nil)
+	n.prepareText()
 }
 
 // next is Scroll Lock: on to the next computer of the map that is on, and
@@ -1306,6 +1339,7 @@ func (n *node) next() {
 		if n.target != nil {
 			n.target = n.leaveTarget()
 			n.leave("", 0, "Bloc Scorr")
+			n.tellPointer(n.id)
 		}
 		return
 	}
@@ -1338,16 +1372,17 @@ func (n *node) holdPaste(keys map[uint16]bool) bool {
 }
 
 // requestPaste asks for the files on offer; they are pasted when they
-// arrive. by is the computer that pressed Ctrl+V, nil for this one.
-func (n *node) requestPaste(by *link) {
-	n.requestClipboard(by, true)
+// arrive, unless by then this computer changed hands.
+func (n *node) requestPaste() {
+	n.requestClipboard(true)
 }
 
-func (n *node) prepareText(by *link) {
-	n.requestClipboard(by, false)
+func (n *node) prepareText() {
+	n.requestClipboard(false)
 }
 
-func (n *node) requestClipboard(by *link, paste bool) {
+func (n *node) requestClipboard(paste bool) {
+	by := n.by
 	if n.paste != nil {
 		if paste && n.paste.by == by {
 			n.paste.paste = true
@@ -1360,7 +1395,7 @@ func (n *node) requestClipboard(by *link, paste bool) {
 	if !ok || l == nil || !n.app.clipboardOn() {
 		if paste {
 			logf("incolla: nessun contenuto da attendere, incollo gli appunti locali")
-			n.pasteKeys(by)
+			n.pasteKeys()
 		} // nothing to wait for: paste what is here
 		return
 	}
@@ -1393,7 +1428,7 @@ func (n *node) textArrived(l *link, id uint32, text string) {
 		n.cs.unavailable(p.from, p.id)
 	}
 	if p.paste {
-		n.pasteKeys(p.by)
+		n.pasteKeys()
 	}
 }
 
@@ -1414,7 +1449,7 @@ func (n *node) filesArrived(from string, ok bool) {
 	if p.by != nil && n.links[p.by.id] != p.by {
 		return
 	}
-	n.pasteKeys(p.by)
+	n.pasteKeys()
 }
 
 func (n *node) endPaste() {
@@ -1423,17 +1458,16 @@ func (n *node) endPaste() {
 }
 
 // pasteKeys presses Ctrl+V here, adding Ctrl if it was let go meanwhile.
-func (n *node) pasteKeys(by *link) {
+func (n *node) pasteKeys() {
 	if n.inj == nil {
 		return
 	}
-	var ctrl bool
-	if by != nil {
-		ctrl = n.injKeys[keyLeftCtrl] || n.injKeys[keyRightCtrl]
-	} else {
-		_, l := n.local[keyLeftCtrl]
-		_, r := n.local[keyRightCtrl]
-		ctrl = l || r
+	ctrl := n.injKeys[keyLeftCtrl] || n.injKeys[keyRightCtrl]
+	_, l := n.local[keyLeftCtrl]
+	_, r := n.local[keyRightCtrl]
+	ctrl = ctrl || l || r
+	for _, keys := range n.typed {
+		ctrl = ctrl || keys[keyLeftCtrl] || keys[keyRightCtrl]
 	}
 	if !ctrl {
 		n.inj.Key(keyLeftCtrl, 1)

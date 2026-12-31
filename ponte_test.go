@@ -18,6 +18,7 @@ type fakeCapture struct {
 	mu   sync.Mutex
 	ch   chan<- inputEvent
 	grab bool
+	keys bool
 	warp [2]int
 }
 
@@ -26,6 +27,8 @@ func (f *fakeCapture) Stop()                            {}
 func (f *fakeCapture) Bounds() (int, int, int, int)     { return 0, 0, 1000, 800 }
 func (f *fakeCapture) EdgeSwitch() bool                 { return true }
 func (f *fakeCapture) SetGrab(on bool)                  { f.mu.Lock(); f.grab = on; f.mu.Unlock() }
+func (f *fakeCapture) SetKeyGrab(on bool)               { f.mu.Lock(); f.keys = on; f.mu.Unlock() }
+func (f *fakeCapture) keyGrabbed() bool                 { f.mu.Lock(); defer f.mu.Unlock(); return f.keys }
 func (f *fakeCapture) Warp(x, y int)                    { f.mu.Lock(); f.warp = [2]int{x, y}; f.mu.Unlock() }
 func (f *fakeCapture) grabbed() bool                    { f.mu.Lock(); defer f.mu.Unlock(); return f.grab }
 

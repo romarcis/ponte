@@ -135,6 +135,7 @@ type linuxCapture struct {
 	mu     sync.Mutex
 	devs   map[string]*evdev
 	grab   bool
+	keys   bool // only the keyboards are held (SetKeyGrab)
 	ch     chan<- inputEvent
 	stop   chan struct{}
 	x      *x11
@@ -147,6 +148,7 @@ type evdev struct {
 	f       *os.File
 	hires   bool
 	touch   bool
+	kbd     bool
 	scale   float64
 	fingers int
 }
@@ -176,6 +178,7 @@ func (c *linuxCapture) Start(ch chan<- inputEvent) error {
 func (c *linuxCapture) Stop() {
 	close(c.stop)
 	c.SetGrab(false)
+	c.SetKeyGrab(false)
 	c.mu.Lock()
 	for _, d := range c.devs {
 		d.f.Close()
@@ -201,11 +204,23 @@ func (c *linuxCapture) SetGrab(on bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.grab = on
-	arg := uintptr(0)
-	if on {
-		arg = 1
-	}
+	c.applyGrab()
+}
+
+func (c *linuxCapture) SetKeyGrab(on bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.keys = on
+	c.applyGrab()
+}
+
+// applyGrab holds or lets go of each device; c.mu is held.
+func (c *linuxCapture) applyGrab() {
 	for _, d := range c.devs {
+		arg := uintptr(0)
+		if c.grab || c.keys && d.kbd {
+			arg = 1
+		}
 		fileIoctl(d.f, eviocgrab, arg)
 	}
 }
@@ -276,7 +291,7 @@ func (c *linuxCapture) scan() (int, bool) {
 			f.Close()
 			continue
 		}
-		if c.grab {
+		if c.grab || c.keys && d.kbd {
 			fileIoctl(f, eviocgrab, 1)
 		}
 		c.devs[p] = d
@@ -317,6 +332,7 @@ func classify(d *evdev) bool {
 			d.scale = 1
 		}
 	}
+	d.kbd = kbd
 	return mouse || kbd || touch
 }
 

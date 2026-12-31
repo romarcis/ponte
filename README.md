@@ -36,6 +36,12 @@ Whoever touches a computer's mouse or keyboard controls from there: if
 someone uses the mouse of a computer being controlled, that computer takes it
 back at once, and from there it can control the others.
 
+To use the mouse of one computer with the keyboard of another, turn on **La
+tastiera segue il mouse** (the keyboard follows the mouse) in the Settings of
+the computer with the keyboard. It then types wherever the pointer is, on any
+computer of the group; using that computer's own mouse, or **Ctrl + Alt +
+Esc**, brings it back. The other computers need Ponte 1.6 or later.
+
 Copying text leaves the other computers' clipboards unchanged. When you
 move the pointer to another computer, Ponte retrieves the available text
 there, ready for Ctrl+V or the application's Paste menu. A new local copy
@@ -127,6 +133,7 @@ the executables are among the run's artifacts.
 | File | What it holds |
 |---|---|
 | `node.go` | connections to the group, switching at screen edges, Scroll Lock, replaying the input of another computer |
+| `keyboard.go` | the keyboard that follows another computer's mouse |
 | `layout.go` | the shared screen map |
 | `crypto.go`, `proto.go` | encrypted connection and messages |
 | `clip.go`, `clip_windows.go`, `clip_unix.go`, `files.go` | copied text and files shared between the computers |

@@ -59,6 +59,7 @@ type status struct {
 	Clipboard   bool            `json:"clipboard"`
 	ClipboardOK bool            `json:"clipboardOK"`
 	Ripple      bool            `json:"ripple"`
+	KeysFollow  bool            `json:"keysFollow"`
 	Color       string          `json:"color"`
 	Theme       string          `json:"theme"`
 	Notify      bool            `json:"notify"`
@@ -81,7 +82,7 @@ func (a *App) status() status {
 		ID: a.cfg.id(), Name: a.cfg.Name, OS: runtime.GOOS, Version: version, State: "starting",
 		Code: a.code, Error: a.errMsg, ErrorHelp: a.errHelp,
 		Found: []foundPeer{}, Peers: []peerView{}, Layout: a.cfg.Layout.clone().Pos,
-		Clipboard: !a.cfg.NoClipboard, Ripple: !a.cfg.NoRipple, Color: a.cfg.Color, Theme: a.cfg.Theme, Notify: !a.cfg.NoNotify, Update: updateAvailable(),
+		Clipboard: !a.cfg.NoClipboard, Ripple: !a.cfg.NoRipple, KeysFollow: a.cfg.KeysFollow, Color: a.cfg.Color, Theme: a.cfg.Theme, Notify: !a.cfg.NoNotify, Update: updateAvailable(),
 	}
 	for id, p := range a.cfg.Peers {
 		s.Peers = append(s.Peers, peerView{ID: id, Name: p.Name, OS: p.OS})
@@ -225,6 +226,19 @@ func (a *App) rippleOn() bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return !a.cfg.NoRipple
+}
+
+func (a *App) keysFollow() bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.cfg.KeysFollow
+}
+
+func (a *App) setKeysFollow(on bool) {
+	a.mu.Lock()
+	a.cfg.KeysFollow = on
+	a.cfg.save()
+	a.mu.Unlock()
 }
 
 func (a *App) notifyOn() bool {

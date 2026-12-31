@@ -52,6 +52,8 @@ type inputCapture interface {
 	EdgeSwitch() bool
 	// SetGrab stops (or restores) delivering input to the local computer.
 	SetGrab(on bool)
+	// SetKeyGrab does the same for the keyboard only.
+	SetKeyGrab(on bool)
 	Warp(x, y int)
 }
 
