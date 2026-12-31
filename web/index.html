@@ -292,6 +292,7 @@ kbd{display:inline-block;font-family:inherit;font-weight:600;font-size:12.5px;li
         <div class="themes" id="themes"><button data-theme="">Automatico</button><button data-theme="light">Chiaro</button><button data-theme="dark">Scuro</button></div>
       </div>
       <label class="setrow" id="notify"><span class="si"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0"/></svg></span><span class="st"><b>Mostra gli avvisi</b><small>Piccoli avvisi vicino all'orologio: quando un computer si collega, o quando uno non accetta il mouse.</small></span><span class="switch" id="notifysw"></span></label>
+      <label class="setrow" id="keysfollow"><span class="si"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg></span><span class="st"><b>La tastiera segue il mouse</b><small>La tastiera di questo computer scrive dove si trova il puntatore, anche se il mouse è quello di un altro computer.</small></span><span class="switch" id="keysfollowsw"></span></label>
       <label class="setrow" id="ripple"><span class="si"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="2"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="10"/></svg></span><span class="st"><b>Cerchi intorno al puntatore</b><small>A ogni passaggio da un computer all'altro, per ritrovare subito la freccia.</small></span><span class="switch" id="ripplesw"></span></label>
     </div>
 
@@ -419,6 +420,7 @@ function render() {
   $("#removerow").hidden = S.os !== "windows";
   $("#ver").textContent = S.version === "dev" ? "dev" : "v" + S.version;
   $("#clipsw").classList.toggle("on", S.clipboard);
+  $("#keysfollowsw").classList.toggle("on", S.keysFollow);
   $("#ripplesw").classList.toggle("on", S.ripple);
   $("#notifysw").classList.toggle("on", S.notify);
   $("#notify").hidden = S.os !== "windows";
@@ -649,6 +651,7 @@ document.addEventListener("click", async e => {
   else if (t.id === "autostart") { e.preventDefault(); S = await api("/api/autostart", {on: S.autostart ? "0" : "1"}); render(); toast(S.autostart ? "Ponte partirà insieme al computer" : "Avvio automatico disattivato"); }
   else if (t.id === "clipboard") { e.preventDefault(); S = await api("/api/clipboard", {on: S.clipboard ? "0" : "1"}); render(); toast(S.clipboard ? "Condivisione degli appunti attiva" : "Condivisione di testo e file disattivata"); }
   else if (t.id === "notify") { e.preventDefault(); S = await api("/api/notify", {on: S.notify ? "0" : "1"}); render(); }
+  else if (t.id === "keysfollow") { e.preventDefault(); S = await api("/api/keysfollow", {on: S.keysFollow ? "0" : "1"}); render(); toast(S.keysFollow ? "La tastiera di questo computer segue il mouse" : "La tastiera scrive di nuovo su questo computer"); }
   else if (t.id === "ripple") { e.preventDefault(); S = await api("/api/ripple", {on: S.ripple ? "0" : "1"}); render(); toast(S.ripple ? "Il puntatore si mostra con dei cerchi a ogni passaggio" : "Cerchi intorno al puntatore disattivati"); }
   else if (t.dataset.theme !== undefined) { S = await api("/api/theme", {theme: t.dataset.theme}); render(); }
   else if (t.id === "pausebtn") { settingsOpen = false; t.disabled = true; S = await api("/api/pause", {on: "1"}); t.disabled = false; render(); }
